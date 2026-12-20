@@ -1,2 +1,30 @@
-# genz-dhabba
-Food delivery &amp; pre-booking platform with Customer, Restaurant, Rider, and Admin modules.
+# Genz Dhabba
+
+A food delivery and smart pre-booking platform with 4 user roles: **Customer**, **Restaurant**, **Rider**, and **Admin**.
+
+## Figma Prototype (Part A)
+- [View Interactive Prototype (29 Screens)](https://www.figma.com/proto/23pbU346g8BlBZNc7VGHOo/Gen-Z-Dhabba?node-id=3-14&t=JIyaUmbalZvfdNrE-1)
+
+## Part A: Project Setup & Design
+- **Figma Prototype:** 29 editable screens with interactive navigation across all 4 roles.
+- **GitHub:** Repository setup, branch workflow, and collaborator access.
+- **Jira:** Project board, epics, user stories, and task tracking.
+- **Slack:** Workspace, channels, and team updates.
+
+## Team Members & Responsibilities
+| Member | Part A (Tools & Setup) | Part B (Functional Screen) | Database Table | Branch |
+| :--- | :--- | :--- | :--- | :--- |
+| **Sharoon Khan** | GitHub Repo, Figma Prototype | Sign Up / Login (with Role) | `users` | `main` / `feature/auth` |
+| **Saad Zahid** | Jira (Project & Board) | My Bookings (Create, Read, Update Slot, Cancel) | `bookings` | `feature/my-bookings` |
+| **Sabir Fareed** | Slack (Workspace & Channels) | Restaurant Menu Management (CRUD) | `menu_items` | `feature/menu-management` |
+
+## Tech Stack
+- **Design:** Figma
+- **Frontend:** To be added
+- **Backend:** To be added
+- **Database:** To be added
+
+## Git Workflow
+1. Sharoon pushes the base project structure and database connection to `main`.
+2. Saad and Sabir work on their own feature branches (`feature/my-bookings` and `feature/menu-management`).
+3. Completed work is merged into `main` through Pull Requests.
