@@ -42,4 +42,10 @@ A food delivery and smart pre-booking platform with 4 user roles: **Customer**, 
    cd client
    npm install
    npm run dev
+3. Run Backend (in a separate terminal):
+   cd server
+   npm install
+   Copy `.env.example` to `.env` and set a private `JWT_SECRET`.
+   npm run seed
+   npm run dev
 
