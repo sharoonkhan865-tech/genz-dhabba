@@ -6,8 +6,12 @@ A food delivery and smart pre-booking platform with 4 user roles: **Customer**, 
 - [View Interactive Prototype (29 Screens)](https://www.figma.com/proto/23pbU346g8BlBZNc7VGHOo/Gen-Z-Dhabba?node-id=3-14&t=JIyaUmbalZvfdNrE-1)
 
 ## Live Demo
-- **Website:** https://genz-dhabba.vercel.app
-- **Jira Board:** *(In Progress)*
+- **Frontend (Vercel):** https://genz-dhabba.vercel.app
+- **Backend API Health (Railway):** https://genz-dhabba-production.up.railway.app/api/health
+
+## Demo Credentials
+All seeded demo accounts use the password:
+- **Password:** `Demo123!`
 
 ## Part A: Project Setup & Design
 - **Figma Prototype:** 29 editable screens with interactive navigation across all 4 roles.
@@ -24,10 +28,10 @@ A food delivery and smart pre-booking platform with 4 user roles: **Customer**, 
 
 ## Tech Stack
 - **Design:** Figma
-- **Frontend:** React (Vite), React Router, Tailwind CSS (hosted on Vercel)
-- **Backend:** Node.js, Express *(in progress)*
-- **Database:** SQLite (`better-sqlite3`) *(in progress)*
-- **Auth:** JWT, `bcryptjs` *(in progress)*
+- **Frontend:** React (Vite), React Router, Tailwind CSS (deployed on Vercel)
+- **Backend:** Node.js, Express (deployed on Railway)
+- **Database:** SQLite (`better-sqlite3`)
+- **Auth & Email OTP:** JWT, `bcryptjs`, Brevo Transactional Email HTTP API
 - **Tools:** GitHub, Jira, Slack
 
 ## Git Workflow
@@ -37,16 +41,6 @@ A food delivery and smart pre-booking platform with 4 user roles: **Customer**, 
 
 ## Run Locally
 1. Clone the repo:
-   git clone https://github.com/sharoonkhan865-tech/genz-dhabba.git
-2. Run Frontend:
-   cd client
-   npm install
-   npm run dev
-3. Run Backend (in a separate terminal):
-   cd server
-   npm install
-   Copy `.env.example` to `.env` and set a private `JWT_SECRET`.
-   For email OTP delivery, set `EMAIL_USER` and a Gmail app password in `EMAIL_PASS`; without them, OTP codes are printed in the server console for local testing.
-   npm run seed
-   npm run dev
+   ```bash
+   git clone [https://github.com/sharoonkhan865-tech/genz-dhabba.git](https://github.com/sharoonkhan865-tech/genz-dhabba.git)
 
