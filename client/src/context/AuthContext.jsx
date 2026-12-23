@@ -1,5 +1,11 @@
 import { useState } from 'react'
 import AuthContext from './auth-context.js'
+import {
+  getApiErrorMessage,
+  loginUser,
+  registerUser,
+  verifyEmailOtp as verifyEmailOtpRequest,
+} from '../services/api.js'
 
 const roles = ['customer', 'restaurant', 'rider', 'admin']
 
@@ -16,7 +22,7 @@ function readStoredAuth() {
     window.localStorage.removeItem('gd_user')
   }
 
-  if (!token || !roles.includes(role) || !user) {
+  if (!token || token.startsWith('mock-') || !roles.includes(role) || !user) {
     window.localStorage.removeItem('gd_user')
     window.localStorage.removeItem('gd_token')
     window.localStorage.removeItem('gd_role')
@@ -45,12 +51,15 @@ export function AuthProvider({ children }) {
   async function login({ email, password, role }) {
     validateCredentials({ email, password, role })
 
-    // TODO: connect real backend. This mock keeps role-based navigation testable.
-    persistAuth({
-      user: { email, name: email.split('@')[0], role },
-      token: `mock-${Date.now()}`,
-      role,
-    })
+    try {
+      const result = await loginUser({ email, password })
+      if (result.user.role !== role) {
+        throw new Error(`This is a ${result.user.role} account. Choose that account type to log in.`)
+      }
+      persistAuth({ user: result.user, token: result.token, role: result.user.role })
+    } catch (error) {
+      throw new Error(getApiErrorMessage(error, 'Unable to log in. Please try again.'))
+    }
   }
 
   async function register({ name, email, password, phone, role }) {
@@ -63,12 +72,22 @@ export function AuthProvider({ children }) {
       throw new Error('Your phone number is required.')
     }
 
-    // TODO: connect real backend. This mock keeps role-based navigation testable.
-    persistAuth({
-      user: { name: name.trim(), email, phone: phone.trim(), role },
-      token: `mock-${Date.now()}`,
-      role,
-    })
+    try {
+      const result = await registerUser({ name: name.trim(), email, password, role })
+      return result
+    } catch (error) {
+      throw new Error(getApiErrorMessage(error, 'Unable to create your account. Please try again.'))
+    }
+  }
+
+  async function verifyEmail({ email, otp }) {
+    try {
+      const result = await verifyEmailOtpRequest({ email, otp })
+      persistAuth({ user: result.user, token: result.token, role: result.user.role })
+      return result
+    } catch (error) {
+      throw new Error(getApiErrorMessage(error, 'Unable to verify your email. Please try again.'))
+    }
   }
 
   function updateUser(changes) {
@@ -98,6 +117,7 @@ export function AuthProvider({ children }) {
         login,
         logout,
         register,
+        verifyEmail,
         updateUser,
       }}
     >

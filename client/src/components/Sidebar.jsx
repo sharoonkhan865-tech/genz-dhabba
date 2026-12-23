@@ -32,7 +32,7 @@ function Sidebar() {
 
   function handleLogout() {
     logout()
-    navigate('/')
+    navigate(`/auth/${role}`, { replace: true })
   }
 
   return (
@@ -60,14 +60,19 @@ function Sidebar() {
         ))}
       </nav>
       <div className="mt-auto border-t border-white/10 pt-5">
-        <p className="truncate px-3 text-sm font-semibold">{user?.name ?? roleLabels[role]}</p>
+        <div className="flex items-center justify-between gap-2 px-3">
+          <p className="truncate text-sm font-semibold">{user?.name ?? roleLabels[role]}</p>
+          <span className="shrink-0 rounded-full bg-white/10 px-2 py-1 text-[10px] font-semibold text-slate-200">
+            {roleLabels[role]}
+          </span>
+        </div>
         <p className="truncate px-3 pt-1 text-xs text-slate-400">{user?.email}</p>
         <Button
           className="mt-4 w-full border-white/20 bg-transparent text-white hover:bg-white/10"
           onClick={handleLogout}
           variant="secondary"
         >
-          Log out
+          Logout
         </Button>
       </div>
     </aside>

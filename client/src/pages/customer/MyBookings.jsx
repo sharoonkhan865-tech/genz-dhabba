@@ -1,14 +1,21 @@
 import { CalendarClock, CalendarPlus, MapPin, Pencil, Route, XCircle } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Button from '../../components/Button.jsx'
 import Card from '../../components/Card.jsx'
 import Chip from '../../components/Chip.jsx'
 import Modal from '../../components/Modal.jsx'
 import Pill from '../../components/Pill.jsx'
-import { useDemoData } from '../../context/useDemoData.js'
+import { useAuth } from '../../context/useAuth.js'
 import { demoRestaurants } from '../../data/demoRestaurants.js'
 import { useNow } from '../../hooks/useNow.js'
+import {
+  createBooking,
+  deleteBooking,
+  getApiErrorMessage,
+  getBookings,
+  updateBooking,
+} from '../../services/api.js'
 import { formatBookingSlot, formatMoney, localDateValue } from '../../utils/formatters.js'
 
 const filters = ['All', 'Upcoming', 'Past', 'Cancelled']
@@ -31,9 +38,25 @@ function formatTimeOption(time) {
   return `${hour}:${String(minutes).padStart(2, '0')} ${period}`
 }
 
+function mapBooking(booking) {
+  return {
+    id: booking.id,
+    restaurantId: demoRestaurants.find((item) => item.name === booking.restaurant_name)?.id ?? '',
+    restaurant: booking.restaurant_name,
+    items: booking.items_summary,
+    startAt: booking.slot_time,
+    total: booking.total_amount,
+    status: booking.status,
+  }
+}
+
 function MyBookings() {
   const location = useLocation()
-  const { bookings, addBooking, updateBooking } = useDemoData()
+  const navigate = useNavigate()
+  const { token } = useAuth()
+  const [bookings, setBookings] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
   const [filter, setFilter] = useState('All')
   const [dialog, setDialog] = useState(null)
   const [activeBooking, setActiveBooking] = useState(null)
@@ -42,6 +65,34 @@ function MyBookings() {
   const [errorMessage, setErrorMessage] = useState('')
   const now = useNow()
   const [minimumDate] = useState(() => localDateValue(new Date()))
+
+  useEffect(() => {
+    let isCurrent = true
+
+    async function loadBookings() {
+      if (!token) {
+        setBookings([])
+        setErrorMessage('Please log in to view your bookings.')
+        setIsLoading(false)
+        return
+      }
+
+      setIsLoading(true)
+      try {
+        const result = await getBookings()
+        if (isCurrent) setBookings(result.bookings.map(mapBooking))
+      } catch (error) {
+        if (isCurrent) setErrorMessage(getApiErrorMessage(error, 'Unable to load bookings.'))
+      } finally {
+        if (isCurrent) setIsLoading(false)
+      }
+    }
+
+    loadBookings()
+    return () => {
+      isCurrent = false
+    }
+  }, [token])
 
   const visibleBookings = useMemo(() => {
     return bookings.filter((booking) => {
@@ -72,6 +123,10 @@ function MyBookings() {
   }
 
   function openCreate() {
+    if (!token) {
+      navigate('/auth/customer', { state: { from: location } })
+      return
+    }
     setActiveBooking(null)
     setSchedule(getDefaultSchedule())
     setRestaurantId(demoRestaurants[0].id)
@@ -91,7 +146,7 @@ function MyBookings() {
     setDialog('schedule')
   }
 
-  function saveSchedule(event) {
+  async function saveSchedule(event) {
     event.preventDefault()
     const newStart = scheduleToDate(schedule.date, schedule.time)
     const originalBooking = activeBooking
@@ -112,33 +167,59 @@ function MyBookings() {
       return
     }
 
-    if (originalBooking) {
-      updateBooking(originalBooking.id, {
-        restaurantId: restaurant.id,
-        restaurant: restaurant.name,
-        startAt: newStart.toISOString(),
-      })
-    } else {
-      const firstDish = restaurant.menu[0]
-      addBooking({
-        restaurantId: restaurant.id,
-        restaurant: restaurant.name,
-        items: `1 x ${firstDish.name}`,
-        startAt: newStart.toISOString(),
-        total: firstDish.price + 150,
-        status: 'Pre-booked',
-      })
+    if (!token) {
+      setErrorMessage('Please log in to save a booking.')
+      navigate('/auth/customer', { state: { from: location } })
+      return
     }
 
-    setDialog(null)
-    setErrorMessage('')
+    setIsSaving(true)
+    try {
+      const slotTime = newStart.toISOString()
+      if (originalBooking) {
+        const result = await updateBooking(originalBooking.id, { slot_time: slotTime })
+        setBookings((current) =>
+          current.map((booking) => booking.id === originalBooking.id ? mapBooking(result.booking) : booking),
+        )
+      } else {
+        const firstDish = restaurant.menu[0]
+        const result = await createBooking({
+          restaurant_name: restaurant.name,
+          items_summary: `1 x ${firstDish.name}`,
+          slot_time: slotTime,
+          total_amount: firstDish.price + 150,
+        })
+        setBookings((current) => [mapBooking(result.booking), ...current])
+      }
+      setDialog(null)
+      setErrorMessage('')
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, 'Unable to save this booking.'))
+    } finally {
+      setIsSaving(false)
+    }
   }
 
-  function cancelBooking() {
+  async function cancelBooking() {
     if (activeBooking && canCancel(activeBooking)) {
-      updateBooking(activeBooking.id, { status: 'Cancelled' })
-      setDialog(null)
-      setActiveBooking(null)
+      if (!token) {
+        setErrorMessage('Please log in to cancel this booking.')
+        navigate('/auth/customer', { state: { from: location } })
+        return
+      }
+
+      setIsSaving(true)
+      try {
+        await deleteBooking(activeBooking.id)
+        setBookings((current) => current.filter((booking) => booking.id !== activeBooking.id))
+        setErrorMessage('')
+        setDialog(null)
+        setActiveBooking(null)
+      } catch (error) {
+        setErrorMessage(getApiErrorMessage(error, 'Unable to cancel this booking.'))
+      } finally {
+        setIsSaving(false)
+      }
     }
   }
 
@@ -239,6 +320,19 @@ function MyBookings() {
             order for the selected time slot.
           </div>
         )}
+        {errorMessage && (
+          <p className="mt-5 text-sm text-red-600" role="alert">
+            {errorMessage}
+            {!token && (
+              <>
+                {' '}
+                <Link className="font-semibold underline" to="/auth/customer" state={{ from: location }}>
+                  Log in
+                </Link>
+              </>
+            )}
+          </p>
+        )}
 
         <div className="mt-6 flex flex-wrap gap-2.5">
           {filters.map((item) => (
@@ -258,7 +352,8 @@ function MyBookings() {
         </div>
 
         <div className="grid gap-4">
-          {visibleBookings.map((booking) => (
+          {isLoading && <Card className="p-8 text-center text-sm text-muted">Loading bookings…</Card>}
+          {!isLoading && visibleBookings.map((booking) => (
             <Card className="grid gap-4 p-4 sm:grid-cols-[108px_1fr_auto] sm:items-center sm:p-5" key={booking.id}>
               <div className="grid h-24 place-items-center rounded-xl bg-gradient-to-br from-orange-100 to-amber-50 text-3xl font-bold text-primary">
                 {booking.restaurant.charAt(0)}
@@ -287,7 +382,7 @@ function MyBookings() {
               </div>
             </Card>
           ))}
-          {visibleBookings.length === 0 && (
+          {!isLoading && visibleBookings.length === 0 && (
             <Card className="p-12 text-center">
               <p className="font-semibold text-dark">No {filter.toLowerCase()} bookings</p>
               <p className="mt-2 text-sm text-muted">Create a booking to plan your next meal.</p>
@@ -306,6 +401,7 @@ function MyBookings() {
               Restaurant
               <select
                 className="min-h-11 rounded-xl border border-border bg-white px-3.5 text-sm font-normal outline-none focus:border-primary focus:ring-4 focus:ring-orange-100"
+                disabled={Boolean(activeBooking)}
                 onChange={(event) => setRestaurantId(event.target.value)}
                 required
                 value={restaurantId}
@@ -355,7 +451,9 @@ function MyBookings() {
               <Button onClick={() => setDialog(null)} variant="secondary">
                 Back
               </Button>
-              <Button type="submit">{activeBooking ? 'Save changes' : 'Create booking'}</Button>
+              <Button disabled={isSaving} type="submit">
+                {isSaving ? 'Saving…' : activeBooking ? 'Save changes' : 'Create booking'}
+              </Button>
             </div>
           </form>
         </Modal>
@@ -374,9 +472,10 @@ function MyBookings() {
             </Button>
             <Button
               className="bg-red-600 hover:bg-red-700 focus-visible:outline-red-600"
+              disabled={isSaving}
               onClick={cancelBooking}
             >
-              Cancel booking
+              {isSaving ? 'Cancelling…' : 'Cancel booking'}
             </Button>
           </div>
         </Modal>

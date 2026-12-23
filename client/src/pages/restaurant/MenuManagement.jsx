@@ -1,115 +1,90 @@
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Button from '../../components/Button.jsx'
 import Card from '../../components/Card.jsx'
 import Chip from '../../components/Chip.jsx'
 import Input from '../../components/Input.jsx'
 import Modal from '../../components/Modal.jsx'
 import Table from '../../components/Table.jsx'
+import { useAuth } from '../../context/useAuth.js'
+import {
+  createMenuItem,
+  deleteMenuItem,
+  getApiErrorMessage,
+  getMenuItems,
+  updateMenuItem,
+} from '../../services/api.js'
 import { formatMoney } from '../../utils/formatters.js'
-
-const initialDishes = [
-  {
-    id: 'dish-chicken-biryani',
-    name: 'Chicken Biryani',
-    category: 'Biryani',
-    price: 650,
-    maxOrders: 20,
-    description: 'Basmati rice with spiced chicken and raita.',
-    available: true,
-  },
-  {
-    id: 'dish-beef-biryani',
-    name: 'Beef Biryani',
-    category: 'Biryani',
-    price: 720,
-    maxOrders: 15,
-    description: 'Slow-cooked beef with rice and special masala.',
-    available: true,
-  },
-  {
-    id: 'dish-chicken-tikka',
-    name: 'Chicken Tikka (4 pcs)',
-    category: 'BBQ',
-    price: 560,
-    maxOrders: 12,
-    description: 'Charcoal-grilled tikka with mint chutney.',
-    available: true,
-  },
-  {
-    id: 'dish-seekh-kebab',
-    name: 'Seekh Kebab (6 pcs)',
-    category: 'BBQ',
-    price: 620,
-    maxOrders: 10,
-    description: 'Juicy seekh kebabs, served with chutney.',
-    available: false,
-  },
-  {
-    id: 'dish-raita',
-    name: 'Raita and Salad',
-    category: 'Sides',
-    price: 120,
-    maxOrders: 40,
-    description: 'Fresh yogurt raita with a crisp salad.',
-    available: true,
-  },
-  {
-    id: 'dish-zeera-rice',
-    name: 'Zeera Rice',
-    category: 'Sides',
-    price: 250,
-    maxOrders: 25,
-    description: 'Fragrant basmati rice with toasted cumin.',
-    available: true,
-  },
-  {
-    id: 'dish-cold-drink',
-    name: 'Cold Drink (1.5 L)',
-    category: 'Drinks',
-    price: 180,
-    maxOrders: 50,
-    description: 'Chilled soft drink to share.',
-    available: true,
-  },
-  {
-    id: 'dish-mint-lemonade',
-    name: 'Mint Lemonade',
-    category: 'Drinks',
-    price: 150,
-    maxOrders: 30,
-    description: 'Fresh lemon, mint, and sparkling water.',
-    available: false,
-  },
-  {
-    id: 'dish-kheer',
-    name: 'Kheer',
-    category: 'Desserts',
-    price: 200,
-    maxOrders: 20,
-    description: 'Creamy rice pudding with cardamom.',
-    available: true,
-  },
-]
 
 const categories = ['All', 'Biryani', 'BBQ', 'Sides', 'Drinks', 'Desserts']
 const emptyDish = {
   name: '',
   category: 'Biryani',
   price: '',
-  maxOrders: 20,
   description: '',
   available: true,
 }
 
+function mapMenuItem(item) {
+  return {
+    id: item.id,
+    name: item.name,
+    category: item.category,
+    price: item.price,
+    description: item.description,
+    available: Boolean(item.is_available),
+  }
+}
+
 function MenuManagement() {
-  const [dishes, setDishes] = useState(initialDishes)
+  const { token, user } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [dishes, setDishes] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
+  const [pageError, setPageError] = useState('')
   const [category, setCategory] = useState('All')
   const [search, setSearch] = useState('')
   const [editingDish, setEditingDish] = useState()
   const [form, setForm] = useState(emptyDish)
   const [errors, setErrors] = useState({})
   const [deleteDish, setDeleteDish] = useState(null)
+
+  useEffect(() => {
+    let isCurrent = true
+
+    async function loadMenu() {
+      if (!token || !user?.id) {
+        setDishes([])
+        setPageError('Log in as a restaurant to manage menu items.')
+        setIsLoading(false)
+        return
+      }
+
+      setIsLoading(true)
+      setPageError('')
+      try {
+        const result = await getMenuItems({ restaurant_id: user.id })
+        if (isCurrent) setDishes(result.items.map(mapMenuItem))
+      } catch (error) {
+        if (isCurrent) setPageError(getApiErrorMessage(error, 'Unable to load menu items.'))
+      } finally {
+        if (isCurrent) setIsLoading(false)
+      }
+    }
+
+    loadMenu()
+    return () => {
+      isCurrent = false
+    }
+  }, [token, user?.id])
+
+  const filterCategories = useMemo(
+    () => ['All', ...new Set([...categories.slice(1), ...dishes.map((dish) => dish.category)])],
+    [dishes],
+  )
 
   const filteredDishes = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -125,15 +100,21 @@ function MenuManagement() {
   }, [category, dishes, search])
 
   function openAdd() {
+    if (!token) {
+      navigate('/auth/restaurant', { state: { from: location } })
+      return
+    }
     setEditingDish(null)
     setForm(emptyDish)
     setErrors({})
+    setPageError('')
   }
 
   function openEdit(dish) {
     setEditingDish(dish)
     setForm({ ...dish, price: String(dish.price) })
     setErrors({})
+    setPageError('')
   }
 
   function closeForm() {
@@ -141,49 +122,89 @@ function MenuManagement() {
     setErrors({})
   }
 
-  function saveDish(event) {
+  async function saveDish(event) {
     event.preventDefault()
     const nextErrors = {}
     const price = Number(form.price)
-    const maxOrders = Number(form.maxOrders)
 
     if (!form.name.trim()) nextErrors.name = 'Dish name is required.'
     if (!Number.isFinite(price) || price <= 0) nextErrors.price = 'Price must be greater than 0.'
-    if (!Number.isInteger(maxOrders) || maxOrders < 1) {
-      nextErrors.maxOrders = 'Enter at least 1 order per slot.'
-    }
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
       return
     }
 
-    const updatedDish = {
-      ...form,
-      id: editingDish?.id ?? `dish-${Date.now()}`,
-      name: form.name.trim(),
-      price,
-      maxOrders,
-      description: form.description.trim(),
+    if (!token) {
+      navigate('/auth/restaurant', { state: { from: location } })
+      return
     }
 
-    if (editingDish) {
-      setDishes((current) =>
-        current.map((dish) => (dish.id === editingDish.id ? updatedDish : dish)),
-      )
-    } else {
-      setDishes((current) => [updatedDish, ...current])
+    const item = {
+      name: form.name.trim(),
+      category: form.category,
+      price,
+      description: form.description.trim(),
+      is_available: form.available,
     }
-    setEditingDish(undefined)
+
+    setIsSaving(true)
     setErrors({})
+    setPageError('')
+    try {
+      if (editingDish) {
+        const result = await updateMenuItem(editingDish.id, item)
+        const updatedDish = mapMenuItem(result.item)
+        setDishes((current) => current.map((dish) => dish.id === editingDish.id ? updatedDish : dish))
+      } else {
+        const result = await createMenuItem(item)
+        setDishes((current) => [mapMenuItem(result.item), ...current])
+      }
+      setEditingDish(undefined)
+    } catch (error) {
+      setErrors({ form: getApiErrorMessage(error, 'Unable to save this menu item.') })
+    } finally {
+      setIsSaving(false)
+    }
   }
 
-  function toggleAvailability(dishId) {
-    setDishes((current) =>
-      current.map((dish) =>
-        dish.id === dishId ? { ...dish, available: !dish.available } : dish,
-      ),
-    )
+  async function toggleAvailability(dish) {
+    if (!token) {
+      navigate('/auth/restaurant', { state: { from: location } })
+      return
+    }
+
+    setIsSaving(true)
+    setPageError('')
+    try {
+      const result = await updateMenuItem(dish.id, { is_available: !dish.available })
+      const updatedDish = mapMenuItem(result.item)
+      setDishes((current) => current.map((item) => item.id === dish.id ? updatedDish : item))
+    } catch (error) {
+      setPageError(getApiErrorMessage(error, 'Unable to update availability.'))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function confirmDelete() {
+    if (!deleteDish) return
+    if (!token) {
+      navigate('/auth/restaurant', { state: { from: location } })
+      return
+    }
+
+    setIsSaving(true)
+    setPageError('')
+    try {
+      await deleteMenuItem(deleteDish.id)
+      setDishes((current) => current.filter((dish) => dish.id !== deleteDish.id))
+      setDeleteDish(null)
+    } catch (error) {
+      setPageError(getApiErrorMessage(error, 'Unable to delete this menu item.'))
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const columns = [
@@ -193,7 +214,7 @@ function MenuManagement() {
       render: (_, dish) => (
         <div className="min-w-52">
           <p className="font-semibold text-dark">{dish.name}</p>
-          <p className="mt-1 text-xs text-muted">Max {dish.maxOrders} orders per slot</p>
+          <p className="mt-1 text-xs text-muted">{dish.description}</p>
         </div>
       ),
     },
@@ -211,7 +232,8 @@ function MenuManagement() {
           aria-checked={available}
           aria-label={`${available ? 'Disable' : 'Enable'} ${dish.name}`}
           className={`relative h-6 w-11 rounded-full transition ${available ? 'bg-primary' : 'bg-slate-300'}`}
-          onClick={() => toggleAvailability(dish.id)}
+          disabled={isSaving}
+          onClick={() => toggleAvailability(dish)}
           role="switch"
           type="button"
         >
@@ -229,6 +251,7 @@ function MenuManagement() {
           <Button
             aria-label={`Edit ${dish.name}`}
             className="min-h-9 px-3 text-xs"
+            disabled={isSaving}
             onClick={() => openEdit(dish)}
             variant="secondary"
           >
@@ -237,6 +260,7 @@ function MenuManagement() {
           <Button
             aria-label={`Delete ${dish.name}`}
             className="min-h-9 border-red-200 px-3 text-xs text-red-600 hover:bg-red-50"
+            disabled={isSaving}
             onClick={() => setDeleteDish(dish)}
             variant="secondary"
           >
@@ -254,14 +278,28 @@ function MenuManagement() {
           <h1 className="text-3xl font-bold tracking-tight text-dark">Menu Management</h1>
           <p className="mt-2 text-sm text-muted">Add, edit and hide your menu items.</p>
         </div>
-        <Button onClick={openAdd}>
+        <Button disabled={isLoading || isSaving} onClick={openAdd}>
           <Plus size={18} /> Add new item
         </Button>
       </div>
 
+      {pageError && (
+        <p className="mt-4 text-sm text-red-600" role="alert">
+          {pageError}
+          {!token && (
+            <>
+              {' '}
+              <Link className="font-semibold underline" to="/auth/restaurant" state={{ from: location }}>
+                Log in
+              </Link>
+            </>
+          )}
+        </p>
+      )}
+
       <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap gap-2">
-          {categories.map((item) => (
+          {filterCategories.map((item) => (
             <Chip active={category === item} key={item} onClick={() => setCategory(item)}>
               {item}
             </Chip>
@@ -280,15 +318,12 @@ function MenuManagement() {
       </div>
 
       <Card className="mt-5 overflow-hidden">
-        <Table
-          className="rounded-none border-0"
-          columns={columns}
-          rows={filteredDishes}
-        />
+        {isLoading
+          ? <p className="p-8 text-center text-sm text-muted">Loading menu items…</p>
+          : <Table className="rounded-none border-0" columns={columns} rows={filteredDishes} />}
       </Card>
       <p className="mt-3 text-xs text-muted">
-        Showing {filteredDishes.length} of {dishes.length} menu items. Availability changes apply
-        immediately in this demo.
+        Showing {filteredDishes.length} of {dishes.length} menu items.
       </p>
 
       {editingDish !== undefined && (
@@ -318,7 +353,7 @@ function MenuManagement() {
                   }
                   value={form.category}
                 >
-                  {categories.filter((item) => item !== 'All').map((item) => (
+                  {[...new Set([...categories.filter((item) => item !== 'All'), form.category])].map((item) => (
                     <option key={item} value={item}>
                       {item}
                     </option>
@@ -350,18 +385,6 @@ function MenuManagement() {
                 value={form.description}
               />
             </label>
-            <Input
-              error={errors.maxOrders}
-              id="dish-max-orders"
-              label="Max orders per slot"
-              min="1"
-              onChange={(event) =>
-                setForm((current) => ({ ...current, maxOrders: event.target.value }))
-              }
-              required
-              type="number"
-              value={form.maxOrders}
-            />
             <label className="flex items-center justify-between gap-4 text-sm font-medium text-dark">
               Available for booking
               <input
@@ -379,10 +402,12 @@ function MenuManagement() {
               </p>
             )}
             <div className="mt-2 flex justify-end gap-3">
-              <Button onClick={closeForm} variant="secondary">
+              <Button disabled={isSaving} onClick={closeForm} variant="secondary">
                 Cancel
               </Button>
-              <Button type="submit">{editingDish ? 'Save changes' : 'Add item'}</Button>
+              <Button disabled={isSaving} type="submit">
+                {isSaving ? 'Saving…' : editingDish ? 'Save changes' : 'Add item'}
+              </Button>
             </div>
           </form>
         </Modal>
@@ -395,17 +420,15 @@ function MenuManagement() {
             action cannot be undone in this demo.
           </p>
           <div className="mt-6 flex justify-end gap-3">
-            <Button onClick={() => setDeleteDish(null)} variant="secondary">
+            <Button disabled={isSaving} onClick={() => setDeleteDish(null)} variant="secondary">
               Keep item
             </Button>
             <Button
               className="bg-red-600 hover:bg-red-700 focus-visible:outline-red-600"
-              onClick={() => {
-                setDishes((current) => current.filter((dish) => dish.id !== deleteDish.id))
-                setDeleteDish(null)
-              }}
+              disabled={isSaving}
+              onClick={confirmDelete}
             >
-              Delete item
+              {isSaving ? 'Deleting…' : 'Delete item'}
             </Button>
           </div>
         </Modal>

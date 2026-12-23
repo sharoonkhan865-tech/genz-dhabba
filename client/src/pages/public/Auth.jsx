@@ -5,8 +5,11 @@ import Button from '../../components/Button.jsx'
 import Card from '../../components/Card.jsx'
 import Input from '../../components/Input.jsx'
 import { useAuth } from '../../context/useAuth.js'
+import { getApiErrorMessage, sendEmailOtp } from '../../services/api.js'
+import { saveSignupDraft } from '../../utils/signupDraft.js'
 
 const validRoles = ['customer', 'restaurant', 'rider', 'admin']
+const signupRoles = ['customer', 'restaurant', 'rider']
 const roleTitles = {
   customer: 'Customer',
   restaurant: 'Restaurant',
@@ -14,14 +17,34 @@ const roleTitles = {
   admin: 'Admin',
 }
 
+function getDefaultDestination(role) {
+  if (role === 'customer') return '/customer/home'
+  if (role === 'restaurant') return '/restaurant/menu'
+  return `/${role}/dashboard`
+}
+
+function getSignupRole(role) {
+  return signupRoles.includes(role) ? role : 'customer'
+}
+
 function Auth() {
   const { role } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
   const { login, register } = useAuth()
-  const [mode, setMode] = useState('login')
+  const [mode, setMode] = useState(() => location.state?.mode === 'signup' ? 'signup' : 'login')
+  const [email, setEmail] = useState(() => location.state?.signupDraft?.email ?? '')
+  const [signupSelection, setSignupSelection] = useState(() => ({
+    pathRole: role,
+    role: getSignupRole(location.state?.signupRole ?? role),
+  }))
+  const signupRole = signupSelection.pathRole === role
+    ? signupSelection.role
+    : getSignupRole(role)
   const [errorMessage, setErrorMessage] = useState('')
+  const [unverifiedEmail, setUnverifiedEmail] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isSendingVerification, setIsSendingVerification] = useState(false)
 
   if (!validRoles.includes(role)) {
     return <Navigate replace to="/role" />
@@ -30,6 +53,7 @@ function Auth() {
   async function handleSubmit(event) {
     event.preventDefault()
     setErrorMessage('')
+    setUnverifiedEmail('')
     setIsSubmitting(true)
 
     const formData = new FormData(event.currentTarget)
@@ -38,30 +62,72 @@ function Auth() {
       phone: formData.get('phone'),
       email: formData.get('email'),
       password: formData.get('password'),
-      role,
+      role: mode === 'signup' ? signupRole : role,
     }
 
     try {
       if (mode === 'signup') {
-        await register(details)
-        const defaultDestination =
-          role === 'customer' ? '/customer/home' : `/${role}/dashboard`
-        navigate(`/auth/verify?role=${role}`, {
+        const registration = await register(details)
+        const signupDraft = {
+          name: details.name,
+          phone: details.phone,
+          email: details.email,
+          role: signupRole,
+        }
+        saveSignupDraft(signupDraft)
+        const defaultDestination = getDefaultDestination(signupRole)
+        navigate(`/auth/verify?role=${signupRole}`, {
           replace: true,
-          state: { destination: location.state?.from?.pathname ?? defaultDestination },
+          state: {
+            destination: location.state?.from?.pathname ?? location.state?.destination ?? defaultDestination,
+            email: details.email,
+            message: registration.message,
+            signupDraft,
+          },
         })
         return
       } else {
         await login(details)
       }
 
-      const defaultDestination =
-        role === 'customer' ? '/customer/home' : `/${role}/dashboard`
+      const defaultDestination = getDefaultDestination(role)
       navigate(location.state?.from?.pathname ?? defaultDestination, { replace: true })
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to continue. Try again.')
+      const message = error instanceof Error ? error.message : 'Unable to continue. Try again.'
+      setErrorMessage(message)
+      if (mode === 'login' && /email not verified/i.test(message)) {
+        setUnverifiedEmail(typeof details.email === 'string' ? details.email.trim() : '')
+      }
     } finally {
       setIsSubmitting(false)
+    }
+  }
+
+  async function handleSendVerificationCode() {
+    if (!unverifiedEmail) {
+      setErrorMessage('Enter your email address to receive a verification code.')
+      return
+    }
+
+    setIsSendingVerification(true)
+    setErrorMessage('')
+    try {
+      const result = await sendEmailOtp(unverifiedEmail)
+      const signupDraft = { email: unverifiedEmail, role }
+      saveSignupDraft(signupDraft)
+      navigate(`/auth/verify?role=${role}`, {
+        replace: true,
+        state: {
+          destination: getDefaultDestination(role),
+          email: unverifiedEmail,
+          message: result.message,
+          signupDraft,
+        },
+      })
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, 'Unable to send a verification code.'))
+    } finally {
+      setIsSendingVerification(false)
     }
   }
 
@@ -97,7 +163,9 @@ function Auth() {
             <ArrowLeft aria-hidden="true" size={16} /> Change account type
           </Link>
           <div className="mb-7">
-            <p className="text-sm font-semibold text-primary">{roleTitles[role]} account</p>
+            <p className="text-sm font-semibold text-primary">
+              {roleTitles[isSignup ? signupRole : role]} account
+            </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-dark">
               {isSignup ? 'Create your account' : 'Welcome back'}
             </h2>
@@ -115,6 +183,7 @@ function Auth() {
                 onClick={() => {
                   setMode(tab)
                   setErrorMessage('')
+                  setUnverifiedEmail('')
                 }}
                 type="button"
               >
@@ -133,7 +202,25 @@ function Auth() {
                   name="name"
                   placeholder="Your name"
                   required
+                  defaultValue={location.state?.signupDraft?.name ?? ''}
                 />
+              )}
+              {isSignup && (
+                <label className="grid gap-1.5 text-sm font-medium text-dark" htmlFor="signup-role">
+                  Register as
+                  <select
+                    className="min-h-11 rounded-xl border border-border bg-white px-3.5 text-sm font-normal outline-none focus:border-primary focus:ring-4 focus:ring-orange-100"
+                    id="signup-role"
+                    onChange={(event) => setSignupSelection({ pathRole: role, role: event.target.value })}
+                    value={signupRole}
+                  >
+                    {signupRoles.map((signupOption) => (
+                      <option key={signupOption} value={signupOption}>
+                        {roleTitles[signupOption]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               )}
               {isSignup && (
                 <Input
@@ -144,6 +231,7 @@ function Auth() {
                   placeholder="+92 300 1234567"
                   required
                   type="tel"
+                  defaultValue={location.state?.signupDraft?.phone ?? ''}
                 />
               )}
               <Input
@@ -154,6 +242,12 @@ function Auth() {
                 placeholder="you@example.com"
                 required
                 type="email"
+                onChange={(event) => {
+                  setEmail(event.target.value)
+                  setErrorMessage('')
+                  setUnverifiedEmail('')
+                }}
+                value={email}
               />
               <Input
                 autoComplete={isSignup ? 'new-password' : 'current-password'}
@@ -166,9 +260,22 @@ function Auth() {
                 type="password"
               />
               {errorMessage && (
-                <p className="text-sm text-red-600" role="alert">
-                  {errorMessage}
-                </p>
+                <>
+                  <p className="text-sm text-red-600" role="alert">
+                    {errorMessage}
+                  </p>
+                  {unverifiedEmail && (
+                    <Button
+                      className="w-full"
+                      disabled={isSendingVerification}
+                      onClick={handleSendVerificationCode}
+                      type="button"
+                      variant="secondary"
+                    >
+                      {isSendingVerification ? 'Sending code…' : 'Send verification code'}
+                    </Button>
+                  )}
+                </>
               )}
               <Button className="mt-2 w-full" disabled={isSubmitting} type="submit">
                 {isSubmitting ? 'Please wait…' : isSignup ? 'Create account' : 'Log in'}
@@ -176,7 +283,7 @@ function Auth() {
             </form>
           </Card>
           <p className="mt-6 text-center text-xs leading-5 text-muted">
-            Demo authentication is temporary. Do not use a real or reused password.
+            Use a unique password that you do not use on other sites.
           </p>
         </div>
       </section>

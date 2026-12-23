@@ -1,35 +1,85 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, CalendarClock, CircleAlert } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import Button from '../../components/Button.jsx'
 import Card from '../../components/Card.jsx'
 import Modal from '../../components/Modal.jsx'
 import Pill from '../../components/Pill.jsx'
-import { useDemoData } from '../../context/useDemoData.js'
 import { useNow } from '../../hooks/useNow.js'
+import {
+  deleteBooking,
+  getApiErrorMessage,
+  getBooking,
+  updateBooking,
+} from '../../services/api.js'
 import { formatBookingSlot, formatMoney, localDateValue } from '../../utils/formatters.js'
 
 const timeSlots = ['12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '19:00', '19:30', '20:00']
 
+function mapBooking(booking) {
+  return {
+    ...booking,
+    restaurant: booking.restaurant_name,
+    items: booking.items_summary,
+    startAt: booking.slot_time,
+    total: booking.total_amount,
+  }
+}
+
 function ManageBooking() {
   const { bookingId } = useParams()
+  const navigate = useNavigate()
   const now = useNow()
-  const { bookings, updateBooking } = useDemoData()
-  const booking = useMemo(
-    () => bookings.find((item) => item.id === bookingId),
-    [bookingId, bookings],
-  )
-  const start = booking ? new Date(booking.startAt) : new Date(now)
-  const [date, setDate] = useState(localDateValue(start))
-  const [time, setTime] = useState(`${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`)
+  const [booking, setBooking] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
+  const [date, setDate] = useState('')
+  const [time, setTime] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [showCancel, setShowCancel] = useState(false)
+
+  useEffect(() => {
+    let isCurrent = true
+
+    async function loadBooking() {
+      setIsLoading(true)
+      try {
+        const result = await getBooking(bookingId)
+        if (isCurrent) {
+          const nextBooking = mapBooking(result.booking)
+          const start = new Date(nextBooking.startAt)
+          setBooking(nextBooking)
+          setDate(localDateValue(start))
+          setTime(`${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`)
+          setErrorMessage('')
+        }
+      } catch (error) {
+        if (isCurrent) setErrorMessage(getApiErrorMessage(error, 'Unable to load this booking.'))
+      } finally {
+        if (isCurrent) setIsLoading(false)
+      }
+    }
+
+    loadBooking()
+    return () => {
+      isCurrent = false
+    }
+  }, [bookingId])
+
+  if (isLoading) {
+    return (
+      <div className="min-h-[65vh] bg-surface px-5 py-16">
+        <Card className="mx-auto max-w-xl p-10 text-center text-sm text-muted">Loading booking…</Card>
+      </div>
+    )
+  }
 
   if (!booking) {
     return (
       <div className="min-h-[65vh] bg-surface px-5 py-16">
         <Card className="mx-auto max-w-xl p-10 text-center">
           <h1 className="text-2xl font-bold text-dark">Booking not found</h1>
+          {errorMessage && <p className="mt-2 text-sm text-red-600" role="alert">{errorMessage}</p>}
           <Button as={Link} className="mt-6" to="/customer/bookings">My bookings</Button>
         </Card>
       </div>
@@ -41,7 +91,7 @@ function ManageBooking() {
   const canCancel = booking.status !== 'Delivered' && booking.status !== 'Cancelled' && minutesUntilBooking >= 60 * 60_000
   const minimumDate = localDateValue(new Date(now))
 
-  function saveChanges(event) {
+  async function saveChanges(event) {
     event.preventDefault()
     const newStartAt = new Date(`${date}T${time}:00`)
     if (!canEdit) {
@@ -52,14 +102,30 @@ function ManageBooking() {
       setErrorMessage('Choose a time at least 2 hours from now.')
       return
     }
-    updateBooking(booking.id, { startAt: newStartAt.toISOString() })
-    setErrorMessage('')
+    setIsSaving(true)
+    try {
+      const result = await updateBooking(booking.id, { slot_time: newStartAt.toISOString() })
+      setBooking(mapBooking(result.booking))
+      setErrorMessage('')
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, 'Unable to update this booking.'))
+    } finally {
+      setIsSaving(false)
+    }
   }
 
-  function cancelBooking() {
+  async function cancelBooking() {
     if (!canCancel) return
-    updateBooking(booking.id, { status: 'Cancelled' })
-    setShowCancel(false)
+    setIsSaving(true)
+    try {
+      await deleteBooking(booking.id)
+      navigate('/customer/bookings')
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, 'Unable to cancel this booking.'))
+      setShowCancel(false)
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -129,10 +195,12 @@ function ManageBooking() {
               )}
               {errorMessage && <p className="text-sm text-red-600 sm:col-span-2" role="alert">{errorMessage}</p>}
               <div className="flex flex-wrap gap-3 sm:col-span-2">
-                <Button disabled={!canEdit} type="submit">Save changes</Button>
+                <Button disabled={!canEdit || isSaving} type="submit">
+                  {isSaving ? 'Saving…' : 'Save changes'}
+                </Button>
                 <Button
                   className="border-red-200 text-red-600 hover:bg-red-50"
-                  disabled={!canCancel}
+                  disabled={!canCancel || isSaving}
                   onClick={() => setShowCancel(true)}
                   type="button"
                   variant="secondary"
@@ -170,8 +238,10 @@ function ManageBooking() {
             Cancellation is available until 1 hour before the slot.
           </p>
           <div className="mt-6 flex justify-end gap-3">
-            <Button onClick={() => setShowCancel(false)} variant="secondary">Keep booking</Button>
-            <Button className="bg-red-600 hover:bg-red-700" onClick={cancelBooking}>Confirm cancellation</Button>
+            <Button disabled={isSaving} onClick={() => setShowCancel(false)} variant="secondary">Keep booking</Button>
+            <Button className="bg-red-600 hover:bg-red-700" disabled={isSaving} onClick={cancelBooking}>
+              {isSaving ? 'Cancelling…' : 'Confirm cancellation'}
+            </Button>
           </div>
         </Modal>
       )}

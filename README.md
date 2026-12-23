@@ -46,6 +46,7 @@ A food delivery and smart pre-booking platform with 4 user roles: **Customer**, 
    cd server
    npm install
    Copy `.env.example` to `.env` and set a private `JWT_SECRET`.
+   For email OTP delivery, set `EMAIL_USER` and a Gmail app password in `EMAIL_PASS`; without them, OTP codes are printed in the server console for local testing.
    npm run seed
    npm run dev
 
