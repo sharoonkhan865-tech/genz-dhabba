@@ -7,7 +7,7 @@ A food delivery and smart pre-booking platform with 4 user roles: **Customer**, 
 
 ## Live Demo
 - **Website:** https://genz-dhabba.vercel.app
-- **Jira Board:** *(Saad se Jira ka link le kar yahan paste kar dein)*
+- **Jira Board:** *(In Progress)*
 
 ## Part A: Project Setup & Design
 - **Figma Prototype:** 29 editable screens with interactive navigation across all 4 roles.
