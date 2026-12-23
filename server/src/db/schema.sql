@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS email_otps (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   otp_hash TEXT NOT NULL,
   expires_at TEXT NOT NULL,
+  purpose TEXT NOT NULL DEFAULT 'verification' CHECK (purpose IN ('verification', 'password_reset')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

@@ -19,16 +19,18 @@ const createUser = db.prepare(`
   INSERT INTO users (name, email, password_hash, role, is_verified) VALUES (?, ?, ?, ?, 0)
 `);
 const saveOtp = db.prepare(`
-  INSERT INTO email_otps (user_id, otp_hash, expires_at)
-  VALUES (?, ?, ?)
+  INSERT INTO email_otps (user_id, otp_hash, expires_at, purpose)
+  VALUES (?, ?, ?, ?)
   ON CONFLICT(user_id) DO UPDATE SET
     otp_hash = excluded.otp_hash,
     expires_at = excluded.expires_at,
+    purpose = excluded.purpose,
     created_at = CURRENT_TIMESTAMP
 `);
-const findOtp = db.prepare('SELECT otp_hash, expires_at FROM email_otps WHERE user_id = ?');
+const findOtp = db.prepare('SELECT otp_hash, expires_at, purpose FROM email_otps WHERE user_id = ?');
 const clearOtp = db.prepare('DELETE FROM email_otps WHERE user_id = ?');
 const markUserVerified = db.prepare('UPDATE users SET is_verified = 1 WHERE id = ?');
+const updateUserPassword = db.prepare('UPDATE users SET password_hash = ? WHERE id = ?');
 
 function createToken(user) {
   if (!process.env.JWT_SECRET) {
@@ -46,10 +48,20 @@ function hashOtp(otp) {
   return createHash('sha256').update(otp).digest();
 }
 
-async function sendOtpForUser(user) {
+function otpMatches(otp, savedOtp) {
+  const submittedHash = hashOtp(otp);
+  const expectedHash = Buffer.from(savedOtp.otp_hash, 'hex');
+  return submittedHash.length === expectedHash.length && timingSafeEqual(submittedHash, expectedHash);
+}
+
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+async function sendOtpForUser(user, purpose = 'verification') {
   const otp = String(randomInt(100000, 1000000));
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-  saveOtp.run(user.id, hashOtp(otp).toString('hex'), expiresAt);
+  saveOtp.run(user.id, hashOtp(otp).toString('hex'), expiresAt, purpose);
 
   try {
     await sendOtpEmail(user.email, otp);
@@ -126,9 +138,7 @@ router.post('/verify-otp', (req, res) => {
     return res.status(400).json({ message: 'OTP has expired. Request a new code.' });
   }
 
-  const submittedHash = hashOtp(otp);
-  const expectedHash = Buffer.from(savedOtp.otp_hash, 'hex');
-  if (submittedHash.length !== expectedHash.length || !timingSafeEqual(submittedHash, expectedHash)) {
+  if (savedOtp.purpose !== 'verification' || !otpMatches(otp, savedOtp)) {
     return res.status(400).json({ message: 'The OTP is incorrect.' });
   }
 
@@ -144,6 +154,77 @@ router.post('/verify-otp', (req, res) => {
     user: verifiedUser,
     token: createToken(verifiedUser),
   });
+});
+
+router.post('/forgot-password', async (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ message: 'A valid email is required.' });
+  }
+
+  const user = findUserByEmail.get(email);
+  if (user) {
+    try {
+      await sendOtpForUser(user, 'password_reset');
+    } catch (error) {
+      console.error('Unable to send password reset email.', error);
+    }
+  }
+
+  return res.json({
+    message: 'If an account exists for that email, a password reset code has been sent.',
+  });
+});
+
+router.post('/reset-password', async (req, res, next) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const otp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : '';
+  const { newPassword } = req.body || {};
+
+  if (!isValidEmail(email) || !/^\d{6}$/.test(otp) ||
+      typeof newPassword !== 'string' || newPassword.length < 8) {
+    return res.status(400).json({
+      message: 'A valid email, 6-digit OTP, and password of at least 8 characters are required.',
+    });
+  }
+
+  const user = findUserByEmail.get(email);
+  const savedOtp = user && findOtp.get(user.id);
+  if (!user || !savedOtp || savedOtp.purpose !== 'password_reset') {
+    return res.status(400).json({ message: 'Invalid or expired reset code.' });
+  }
+
+  if (Date.parse(savedOtp.expires_at) <= Date.now()) {
+    clearOtp.run(user.id);
+    return res.status(400).json({ message: 'Invalid or expired reset code.' });
+  }
+  if (!otpMatches(otp, savedOtp)) {
+    return res.status(400).json({ message: 'Invalid or expired reset code.' });
+  }
+
+  try {
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    const resetPassword = db.transaction((userId) => {
+      const currentOtp = findOtp.get(userId);
+      if (!currentOtp || currentOtp.purpose !== 'password_reset') return false;
+      if (Date.parse(currentOtp.expires_at) <= Date.now()) {
+        clearOtp.run(userId);
+        return false;
+      }
+      if (!otpMatches(otp, currentOtp)) return false;
+
+      updateUserPassword.run(passwordHash, userId);
+      clearOtp.run(userId);
+      return true;
+    });
+
+    if (!resetPassword(user.id)) {
+      return res.status(400).json({ message: 'Invalid or expired reset code.' });
+    }
+    return res.json({ message: 'Password reset successfully.' });
+  } catch (error) {
+    return next(error);
+  }
 });
 
 router.post('/login', async (req, res, next) => {

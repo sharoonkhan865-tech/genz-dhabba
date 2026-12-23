@@ -3,6 +3,7 @@ import AdminDashboard from '../pages/admin/Dashboard.jsx'
 import PromoCodesManagement from '../pages/admin/PromoCodesManagement.jsx'
 import UsersApprovals from '../pages/admin/UsersApprovals.jsx'
 import Auth from '../pages/public/Auth.jsx'
+import ForgotPassword from '../pages/public/ForgotPassword.jsx'
 import Landing from '../pages/public/Landing.jsx'
 import OTPVerification from '../pages/public/OTPVerification.jsx'
 import RoleSelection from '../pages/public/RoleSelection.jsx'
@@ -56,6 +57,7 @@ function AppRoutes() {
       </Route>
       <Route element={<Auth />} path="/auth/:role" />
       <Route element={<OTPVerification />} path="/auth/verify" />
+      <Route element={<ForgotPassword />} path="/forgot-password" />
       <Route element={<ProtectedRoute allowedRoles={['restaurant']} />}>
         <Route element={<DashboardLayout />}>
           <Route element={<RestaurantDashboard />} path="/restaurant/dashboard" />

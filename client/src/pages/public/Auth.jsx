@@ -33,7 +33,7 @@ function Auth() {
   const navigate = useNavigate()
   const { login, register } = useAuth()
   const [mode, setMode] = useState(() => location.state?.mode === 'signup' ? 'signup' : 'login')
-  const [email, setEmail] = useState(() => location.state?.signupDraft?.email ?? '')
+  const [email, setEmail] = useState(() => location.state?.email ?? location.state?.signupDraft?.email ?? '')
   const [signupSelection, setSignupSelection] = useState(() => ({
     pathRole: role,
     role: getSignupRole(location.state?.signupRole ?? role),
@@ -248,6 +248,15 @@ function Auth() {
                 }}
                 value={email}
               />
+              {!isSignup && (
+                <Link
+                  className="justify-self-end text-sm font-semibold text-primary hover:text-orange-700"
+                  state={{ email, role }}
+                  to="/forgot-password"
+                >
+                  Forgot password?
+                </Link>
+              )}
               <Input
                 autoComplete={isSignup ? 'new-password' : 'current-password'}
                 id="password"
@@ -281,6 +290,11 @@ function Auth() {
               </Button>
             </form>
           </Card>
+          {location.state?.resetPasswordSuccess && (
+            <p className="mt-4 text-center text-sm text-green-700" role="status">
+              Password reset successfully. You can now log in.
+            </p>
+          )}
           <p className="mt-6 text-center text-xs leading-5 text-muted">
             Use a unique password that you do not use on other sites.
           </p>

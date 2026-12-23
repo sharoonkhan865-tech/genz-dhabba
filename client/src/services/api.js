@@ -28,6 +28,8 @@ export const loginUser = (credentials) => getData(api.post('/auth/login', creden
 export const getCurrentUser = () => getData(api.get('/auth/me'))
 export const sendEmailOtp = (email) => getData(api.post('/auth/send-otp', { email }))
 export const verifyEmailOtp = (credentials) => getData(api.post('/auth/verify-otp', credentials))
+export const requestPasswordReset = (email) => getData(api.post('/auth/forgot-password', { email }))
+export const resetPassword = (credentials) => getData(api.post('/auth/reset-password', credentials))
 
 export const getBookings = () => getData(api.get('/bookings'))
 export const getBooking = (bookingId) => getData(api.get(`/bookings/${bookingId}`))
