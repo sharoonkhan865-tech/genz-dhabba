@@ -57,6 +57,7 @@ export function AuthProvider({ children }) {
         throw new Error(`This is a ${result.user.role} account. Choose that account type to log in.`)
       }
       persistAuth({ user: result.user, token: result.token, role: result.user.role })
+      return result.user
     } catch (error) {
       throw new Error(getApiErrorMessage(error, 'Unable to log in. Please try again.'))
     }

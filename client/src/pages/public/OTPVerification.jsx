@@ -58,7 +58,7 @@ function OTPVerification() {
       const result = await verifyEmail({ email, otp: code })
       clearSignupDraft()
       setNotice('Email verified successfully. Redirecting…')
-      const destination = location.state?.destination ?? roleHome[result.user.role] ?? '/'
+      const destination = roleHome[result.user.role] ?? '/'
       redirectTimer.current = window.setTimeout(
         () => navigate(destination, { replace: true }),
         900,

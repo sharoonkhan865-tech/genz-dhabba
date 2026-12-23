@@ -19,7 +19,7 @@ const roleTitles = {
 
 function getDefaultDestination(role) {
   if (role === 'customer') return '/customer/home'
-  if (role === 'restaurant') return '/restaurant/menu'
+  if (role === 'restaurant') return '/restaurant/dashboard'
   return `/${role}/dashboard`
 }
 
@@ -87,11 +87,10 @@ function Auth() {
         })
         return
       } else {
-        await login(details)
+        const authenticatedUser = await login(details)
+        navigate(getDefaultDestination(authenticatedUser.role), { replace: true })
+        return
       }
-
-      const defaultDestination = getDefaultDestination(role)
-      navigate(location.state?.from?.pathname ?? defaultDestination, { replace: true })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to continue. Try again.'
       setErrorMessage(message)
