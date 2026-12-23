@@ -5,6 +5,10 @@ A food delivery and smart pre-booking platform with 4 user roles: **Customer**, 
 ## Figma Prototype (Part A)
 - [View Interactive Prototype (29 Screens)](https://www.figma.com/proto/23pbU346g8BlBZNc7VGHOo/Gen-Z-Dhabba?node-id=3-14&t=JIyaUmbalZvfdNrE-1)
 
+## Live Demo
+- **Website:** https://genz-dhabba.vercel.app
+- **Jira Board:** *(Saad se Jira ka link le kar yahan paste kar dein)*
+
 ## Part A: Project Setup & Design
 - **Figma Prototype:** 29 editable screens with interactive navigation across all 4 roles.
 - **GitHub:** Repository setup, branch workflow, and collaborator access.
@@ -20,11 +24,22 @@ A food delivery and smart pre-booking platform with 4 user roles: **Customer**, 
 
 ## Tech Stack
 - **Design:** Figma
-- **Frontend:** To be added
-- **Backend:** To be added
-- **Database:** To be added
+- **Frontend:** React (Vite), React Router, Tailwind CSS (hosted on Vercel)
+- **Backend:** Node.js, Express *(in progress)*
+- **Database:** SQLite (`better-sqlite3`) *(in progress)*
+- **Auth:** JWT, `bcryptjs` *(in progress)*
+- **Tools:** GitHub, Jira, Slack
 
 ## Git Workflow
 1. Sharoon pushes the base project structure and database connection to `main`.
 2. Saad and Sabir work on their own feature branches (`feature/my-bookings` and `feature/menu-management`).
 3. Completed work is merged into `main` through Pull Requests.
+
+## Run Locally
+1. Clone the repo:
+   git clone https://github.com/sharoonkhan865-tech/genz-dhabba.git
+2. Run Frontend:
+   cd client
+   npm install
+   npm run dev
+
