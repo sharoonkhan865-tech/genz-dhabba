@@ -7,6 +7,7 @@ const sampleUsers = [
   { name: 'Demo Restaurant', email: 'restaurant@genzdhabba.test', role: 'restaurant' },
   { name: 'Demo Rider', email: 'rider@genzdhabba.test', role: 'rider' },
   { name: 'Demo Admin', email: 'admin@genzdhabba.test', role: 'admin' },
+  { name: 'Admin', email: 'admin@genzdhabba.com', role: 'admin' },
 ];
 
 const insertUser = db.prepare(`
