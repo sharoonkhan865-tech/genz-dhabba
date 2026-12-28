@@ -11,6 +11,7 @@ A food delivery and smart pre-booking platform with 4 user roles: **Customer**, 
 
 ## Demo Credentials
 All seeded demo accounts use the password:
+- **Email:** `admin@genzdhabba.com`
 - **Password:** `Demo123!`
 
 ## Part A: Project Setup & Design
