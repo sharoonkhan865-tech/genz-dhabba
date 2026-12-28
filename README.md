@@ -6,8 +6,13 @@ A food delivery and smart pre-booking platform with 4 user roles: **Customer**, 
 - [View Interactive Prototype (29 Screens)](https://www.figma.com/proto/23pbU346g8BlBZNc7VGHOo/Gen-Z-Dhabba?node-id=3-14&t=JIyaUmbalZvfdNrE-1)
 
 ## Live Demo
+## Live Demo
+
 - **Frontend (Vercel):** https://genz-dhabba.vercel.app
 - **Backend API Health (Railway):** https://genz-dhabba-production.up.railway.app/api/health
+- **Jira Board (GZD):** https://genz-dhabba.atlassian.net/jira/software/projects/GZD/boards/3
+- **Slack Workspace (`Sre prject` — `#project-sre`):** https://join.slack.com/t/sreprject/shared_invite/zt-4lw5soxib-1PO8SlLzGKgrqpiJEsiCSQ
+
 
 ## Demo Credentials
 All seeded demo accounts use the password:
